@@ -22,6 +22,7 @@ import {
 } from "@/lib/attendance";
 import { useAuth } from "@/lib/auth";
 import { useLeaveSpans } from "@/lib/leaves";
+import { useOffice } from "@/lib/office";
 import { ApiError, errorMessage, refresh } from "@/lib/api";
 import ReasonDialog from "@/components/ReasonDialog";
 import { dateKey, formatDelta, formatHM, formatLongDate, formatTime, hourIST, monthKey, addDays, weekday, useNow } from "@/lib/time";
@@ -41,6 +42,7 @@ export default function Dashboard() {
     30_000,
   );
   const myLeaves = useLeaveSpans();
+  const office = useOffice();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   // Set while the "why was the break long?" dialog is open.
@@ -108,6 +110,11 @@ export default function Dashboard() {
         workedMs={todayMs}
         breakMs={todayBreak}
         busy={busy}
+        locked={
+          office?.enforced && !office.allowed
+            ? "You are not on the office network. Punch in/out and breaks work only from the office Wi-Fi, so please connect to it."
+            : undefined
+        }
         error={error}
         reasons={activeReasons(todaySessions, now)}
         onAction={act}

@@ -1,6 +1,7 @@
 import { isValidObjectId } from "mongoose";
 import { DATE_RE, fail, json, route } from "@/lib/server/api";
 import { findOverlap, istToday, parseEntry } from "@/lib/server/manual";
+import { officeGuard } from "@/lib/server/office";
 import { Attendance } from "@/models/Attendance";
 
 /**
@@ -32,6 +33,12 @@ export const PATCH = route(async (req, me, ctx: RouteContext<"/api/attendance/[i
 
   const owner = String(existing.userId);
 
+  // Office rule: changing your own attendance needs the office network; an admin fixing someone else's does not.
+  if (owner === me.id) {
+    const blocked = await officeGuard(req);
+    if (blocked) return blocked;
+  }
+
   if (running && !body.punchOut) {
     const punchIn = new Date(String(body.punchIn ?? ""));
     const date = String(body.date ?? "");
@@ -45,13 +52,20 @@ export const PATCH = route(async (req, me, ctx: RouteContext<"/api/attendance/[i
     if (body.breakMinutes !== undefined) {
       const breakMin = Number(body.breakMinutes);
       if (!Number.isFinite(breakMin) || breakMin < 0) return fail("Break must be 0 or more minutes.");
-      // Replace the finished breaks with one block; keep a break that is in progress right now.
-      const inProgress = (existing.breaks ?? []).filter((b) => !b.end);
-      const limit = inProgress[0] ? new Date(inProgress[0].start).getTime() : now.getTime();
-      const available = limit - punchIn.getTime();
-      if (breakMin * 60_000 > available) return fail("Break cannot be longer than the time since the in time.");
-      const start = punchIn.getTime() + (available - breakMin * 60_000) / 2;
-      finishedBreak = breakMin > 0 ? [{ start: new Date(start), end: new Date(start + breakMin * 60_000) }] : [];
+      // The Edit dialog always sends the break minutes, even when only the in time was changed. Only an
+      // actually different number is a break edit; otherwise the breaks (and the automatic 1 pm break) stay as they are.
+      const currentMin = Math.round(
+        (existing.breaks ?? []).reduce((n, b) => n + (b.end ? new Date(b.end).getTime() - new Date(b.start).getTime() : 0), 0) / 60_000,
+      );
+      if (breakMin !== currentMin) {
+        // Replace the finished breaks with one block; keep a break that is in progress right now.
+        const inProgress = (existing.breaks ?? []).filter((b) => !b.end);
+        const limit = inProgress[0] ? new Date(inProgress[0].start).getTime() : now.getTime();
+        const available = limit - punchIn.getTime();
+        if (breakMin * 60_000 > available) return fail("Break cannot be longer than the time since the in time.");
+        const start = punchIn.getTime() + (available - breakMin * 60_000) / 2;
+        finishedBreak = breakMin > 0 ? [{ start: new Date(start), end: new Date(start + breakMin * 60_000) }] : [];
+      }
     }
     // One atomic update that works on the breaks as they are *now*. (Reading them here and writing a whole new
     // list back would wipe a break that was added in between, such as the automatic 1 pm break.)
@@ -95,10 +109,14 @@ export const PATCH = route(async (req, me, ctx: RouteContext<"/api/attendance/[i
 });
 
 /** Delete one of your own finished sessions. */
-export const DELETE = route(async (_req, me, ctx: RouteContext<"/api/attendance/[id]">) => {
+export const DELETE = route(async (req, me, ctx: RouteContext<"/api/attendance/[id]">) => {
   const { id } = await ctx.params;
   if (!isValidObjectId(id)) return fail("Invalid request");
   const filter = me.role === "admin" ? { _id: id } : { _id: id, userId: me.id };
+  if (me.role !== "admin") {
+    const blocked = await officeGuard(req); // an employee deleting their own entry
+    if (blocked) return blocked;
+  }
   const r = await Attendance.deleteOne({ ...filter, punchOut: { $exists: true } });
   return r.deletedCount ? json({ ok: true }) : fail("Entry not found, or it is still running.", 404);
 });

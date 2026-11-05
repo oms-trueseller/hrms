@@ -10,6 +10,7 @@ import {
   IconClipboard,
   IconDashboard,
   IconHistory,
+  IconShield,
   IconUser,
   IconUsers,
 } from "@/components/icons";
@@ -27,6 +28,7 @@ const ADMIN_NAV = [
   { href: "/admin/employees", label: "Employees", Icon: IconUsers },
   { href: "/admin/attendance", label: "All attendance", Icon: IconClipboard },
   { href: "/admin/hours", label: "Monthly hours", Icon: IconBriefcase },
+  { href: "/admin/settings", label: "Office network", Icon: IconShield },
   { href: "/admin/leaves", label: "Leave approvals", Icon: IconCheckCircle },
 ];
 

@@ -64,6 +64,7 @@ export default function PunchCard({
   workedMs,
   breakMs,
   busy,
+  locked,
   error,
   reasons,
   onAction,
@@ -80,6 +81,8 @@ export default function PunchCard({
   workedMs: number;
   breakMs: number;
   busy: boolean;
+  /** Set when attendance actions are not allowed from this device; the text is shown as a warning. */
+  locked?: string;
   error: string | null;
   /** Reasons given today for long breaks. */
   reasons?: LongBreak[];
@@ -112,6 +115,14 @@ export default function PunchCard({
       }}
     >
       <span aria-hidden="true" className={`absolute inset-x-0 top-0 z-10 h-0.5 bg-gradient-to-r ${topLine}`} />
+      {locked && (
+        <p
+          role="alert"
+          className="border-b border-amber-500/30 bg-amber-500/10 px-6 py-3 text-sm font-medium text-amber-700 dark:text-amber-300"
+        >
+          {locked}
+        </p>
+      )}
       <div className="grid md:grid-cols-[3fr_2fr]">
         {/* ── Work ─────────────────────────────── */}
         <div className="flex flex-col p-6 sm:p-8">
@@ -153,11 +164,11 @@ export default function PunchCard({
 
           <div className="mt-auto pt-7">
             {state === "out" ? (
-              <button disabled={busy} className={`${big} btn-primary`} onClick={() => onAction("punchIn")}>
+              <button disabled={busy || !!locked} className={`${big} btn-primary`} onClick={() => onAction("punchIn")}>
                 {PlayIcon} Punch in
               </button>
             ) : (
-              <button disabled={busy} className={`${big} btn-danger`} onClick={() => onAction("punchOut")}>
+              <button disabled={busy || !!locked} className={`${big} btn-danger`} onClick={() => onAction("punchOut")}>
                 {StopIcon} Punch out
               </button>
             )}
@@ -264,7 +275,7 @@ export default function PunchCard({
               <p className="text-center text-sm text-muted sm:text-left">Punch in to start a break.</p>
             ) : (
               <button
-                disabled={busy}
+                disabled={busy || !!locked}
                 className={`${big} ${state === "break" ? "btn-primary" : ""}`}
                 onClick={() => onAction(state === "break" ? "endBreak" : "startBreak")}
               >

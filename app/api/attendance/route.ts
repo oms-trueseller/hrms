@@ -3,6 +3,7 @@ import { DATE_RE, fail, json, route } from "@/lib/server/api";
 import { applyAutoBreakFor, applyAutoBreakTo } from "@/lib/server/autobreak";
 import { BREAK_REASON_MS, checkBreak, parseReason } from "@/lib/server/breaks";
 import { findOverlap, istToday, parseEntry } from "@/lib/server/manual";
+import { officeGuard } from "@/lib/server/office";
 import { SESSION_FIELDS, toSession } from "@/lib/server/serialize";
 import { Attendance } from "@/models/Attendance";
 import { User } from "@/models/User";
@@ -65,6 +66,15 @@ export const POST = route(async (req, me) => {
   const breakTarget = me.role === "admin" && body.userId ? String(body.userId) : me.id;
   const theirs = { userId: breakTarget, open: true };
   const endOpenBreaks = { arrayFilters: [{ "b.end": { $exists: false } }] };
+
+  // Office rule: a person recording their OWN attendance (punch in/out, breaks, adding today's entry) must be on
+  // the office network. An admin acting for an employee is not restricted.
+  const ownAction = ["punchIn", "punchOut", "startBreak", "endBreak"].includes(action) && breakTarget === me.id;
+  const ownManual = action === "manual" && !(me.role === "admin" && body.userId && String(body.userId) !== me.id);
+  if (ownAction || ownManual) {
+    const blocked = await officeGuard(req);
+    if (blocked) return blocked;
+  }
 
   // Make sure today's automatic break is in place before acting on breaks or punching out.
   if (action === "startBreak" || action === "endBreak" || action === "punchOut") {

@@ -123,3 +123,9 @@ export const IconBan = (p: P) => (
     <path d="M5.5 5.5l13 13" />
   </Svg>
 );
+export const IconShield = (p: P) => (
+  <Svg {...p}>
+    <path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z" />
+    <path d="m9 12 2 2 4-4" />
+  </Svg>
+);
