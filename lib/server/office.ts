@@ -1,5 +1,6 @@
 import { Setting } from "@/models/Setting";
 import { json } from "./api";
+import { expandNetworks } from "./hostnames";
 import { clientIp, ipInNetworks, isLoopback } from "./network";
 
 export interface OfficeConfig {
@@ -27,8 +28,9 @@ export const invalidateOffice = () => {
 export async function officeStatus(req: Request) {
   const cfg = await getOffice();
   const ip = clientIp(req);
-  // The server computer itself (loopback) counts as being in the office.
-  const allowed = !cfg.enforced || isLoopback(ip) || ipInNetworks(ip, cfg.networks);
+  // The server computer itself (loopback) counts as being in the office. Hostnames in the list are
+  // looked up here (cached), so an office whose internet address changes keeps working.
+  const allowed = !cfg.enforced || isLoopback(ip) || ipInNetworks(ip, await expandNetworks(cfg.networks));
   return { cfg, ip, allowed };
 }
 

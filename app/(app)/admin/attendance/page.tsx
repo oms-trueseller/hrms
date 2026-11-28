@@ -7,6 +7,7 @@ import EntryDialog from "@/components/EntryDialog";
 import { PageHeader } from "@/components/ui";
 import { summarizeDay, useAttendance, type DaySummary } from "@/lib/attendance";
 import { useUsers } from "@/lib/auth";
+import { useHolidayMap } from "@/lib/holidays";
 import { useLeaveSpans } from "@/lib/leaves";
 import { addDays, dateKey, monthKey, parseKey, SLOW_TICK, useNow, weekday } from "@/lib/time";
 import type { LeaveSpan, Session } from "@/lib/types";
@@ -34,6 +35,7 @@ export default function AllAttendancePage() {
 
   const { sessions } = useAttendance({ from: first, to, userId: employee });
   const leaves = useLeaveSpans(true);
+  const holidays = useHolidayMap();
   const names = useMemo(() => Object.fromEntries(users.map((u) => [u.id, u.name])), [users]);
   const people = useMemo(
     () => users.filter((u) => employee === "all" || u.id === employee).sort((a, b) => a.name.localeCompare(b.name)),
@@ -53,11 +55,11 @@ export default function AllAttendancePage() {
     const out: DaySummary[] = [];
     for (let d = to; d >= first; d = addDays(d, -1)) {
       for (const u of people) {
-        out.push(summarizeDay(d, bySlot.get(`${u.id}|${d}`) ?? [], leavesBy.get(u.id) ?? [], now, u.id));
+        out.push(summarizeDay(d, bySlot.get(`${u.id}|${d}`) ?? [], leavesBy.get(u.id) ?? [], now, u.id, holidays[d]));
       }
     }
     return out;
-  }, [sessions, leaves, people, first, to, now]);
+  }, [sessions, leaves, holidays, people, first, to, now]);
 
   function changeFrom(v: string) {
     if (!v) return;

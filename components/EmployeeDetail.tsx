@@ -14,6 +14,7 @@ import {
   workedMs,
   breakMs,
 } from "@/lib/attendance";
+import { useHolidayMap } from "@/lib/holidays";
 import { countLeaves, LEAVE_QUOTA, useLeaveSpans } from "@/lib/leaves";
 import { dateKey, formatClock, formatDelta, formatHM, formatTime, monthKey, useNow } from "@/lib/time";
 import type { UserListItem } from "@/lib/types";
@@ -44,9 +45,10 @@ export default function EmployeeDetail({ employee, onClose }: { employee: UserLi
   // The whole year, so leave days worked in full can be told apart from days really taken off.
   const { sessions } = useAttendance({ from: `${year}-01-01`, to: today, userId: employee.id }, 30_000);
   const leaves = useLeaveSpans(true);
+  const holidays = useHolidayMap();
 
   const mine = useMemo(() => leaves.filter((l) => l.userId === employee.id), [leaves, employee.id]);
-  const rows = useMemo(() => buildMonth(month, sessions, mine, now), [month, sessions, mine, now]);
+  const rows = useMemo(() => buildMonth(month, sessions, mine, now, holidays), [month, sessions, mine, now, holidays]);
   const sum = summarizeMonth(rows);
   const workedMap = workedByDate(sessions);
   const monthLeave = countLeaves(mine, `${month}-01`, `${month}-31`, today, workedMap);

@@ -9,6 +9,7 @@ import { buildMonth, deleteEntry, summarizeMonth, useAttendance } from "@/lib/at
 import { errorMessage } from "@/lib/api";
 import type { Session } from "@/lib/types";
 import { useAuth } from "@/lib/auth";
+import { useHolidayMap } from "@/lib/holidays";
 import { useLeaveSpans } from "@/lib/leaves";
 import { dateKey, formatDelta, formatHM, formatTime, monthKey, SLOW_TICK, useNow } from "@/lib/time";
 
@@ -26,11 +27,12 @@ export default function HistoryPage() {
   const [month, setMonth] = useState(() => monthKey(Date.now()));
   const { sessions } = useAttendance({ from: `${month}-01`, to: `${month}-31` });
   const leaves = useLeaveSpans();
+  const holidays = useHolidayMap();
   // null = closed; otherwise the date to prefill, plus the session when editing.
   const [dialog, setDialog] = useState<{ date: string; session?: Session } | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
-  const rows = useMemo(() => buildMonth(month, sessions, leaves, now), [month, sessions, leaves, now]);
+  const rows = useMemo(() => buildMonth(month, sessions, leaves, now, holidays), [month, sessions, leaves, now, holidays]);
   const sum = useMemo(() => summarizeMonth(rows), [rows]);
   if (!user) return null;
 
@@ -49,7 +51,7 @@ export default function HistoryPage() {
           min(r.grossMs),
           min(r.breakMs),
           min(r.breakOverMs),
-          min(r.workedMs),
+          min(r.workedMs + r.creditMs), // includes the hours a holiday adds, so the rows add up to the Total
           r.deltaMs === null ? "" : min(r.deltaMs),
           r.status,
         ].join(","),
@@ -90,7 +92,10 @@ export default function HistoryPage() {
       <section className="card mb-4">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <p className="text-sm font-medium text-muted">Monthly working hours (breaks excluded)</p>
-          <p className="text-sm text-muted">Target 176h · {formatHM(sum.remainingMs)} to go</p>
+          <p className="text-sm text-muted">
+            Target 176h · {formatHM(sum.remainingMs)} to go
+            {sum.creditMs > 0 && ` · includes ${formatHM(sum.creditMs)} from holidays`}
+          </p>
         </div>
         <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
           <p className="text-3xl font-semibold tabular-nums">

@@ -44,3 +44,10 @@ export function serverError(e: unknown) {
 }
 
 export const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** True for a real calendar day ("2026-02-30" has the right shape but is not one). */
+export const isRealDate = (d: string) => {
+  if (!DATE_RE.test(d)) return false;
+  const t = new Date(`${d}T00:00:00Z`);
+  return !isNaN(t.getTime()) && t.toISOString().slice(0, 10) === d;
+};

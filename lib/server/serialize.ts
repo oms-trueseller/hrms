@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import type { Leave, LeaveSpan, Session, User, UserListItem } from "@/lib/types";
+import type { Holiday, Leave, LeaveSpan, Session, User, UserListItem } from "@/lib/types";
 
 const iso = (d?: Date | null) => (d ? new Date(d).toISOString() : undefined);
 
@@ -90,4 +90,14 @@ export const toLeaveSpan = (l: any, withUser = false): LeaveSpan => ({
   status: l.status,
   type: l.type,
   ...(withUser ? { userId: String(l.userId) } : {}),
+});
+
+/** Fields to select for toHoliday. */
+export const HOLIDAY_FIELDS = "date name message countHours";
+
+export const toHoliday = (h: any): Holiday => ({
+  date: h.date,
+  name: h.name,
+  message: h.message ?? "",
+  countHours: !!h.countHours,
 });

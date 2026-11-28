@@ -44,6 +44,15 @@ export interface Session {
   longBreaks?: LongBreak[];
 }
 
+/** A day the admin marked as a holiday, with the note employees see on that day. */
+export interface Holiday {
+  date: string; // YYYY-MM-DD
+  name: string;
+  message: string;
+  /** Adds 8 hours to that day's and the month's total time (weekdays only; a weekend is already a day off). */
+  countHours: boolean;
+}
+
 export type LeaveType = "Casual" | "Sick" | "Paid" | "Unpaid";
 export type LeaveStatus = "pending" | "approved" | "rejected";
 

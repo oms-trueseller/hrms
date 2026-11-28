@@ -68,7 +68,7 @@ export default function DayTable({
         <tbody className="divide-y divide-border">
           {rows.map((r) => {
             const key = r.date + (r.userId ?? "");
-            const expandable = r.sessions.length > 0;
+            const expandable = r.sessions.length > 0 || !!r.holiday?.message;
             const has = r.sessions.length > 0;
             const reasons = activeReasons(r.sessions, now);
             const editable = onEdit ? r.sessions.filter((s) => (canEdit ? canEdit(s) : true)) : [];
@@ -99,11 +99,28 @@ export default function DayTable({
                       </span>
                     )}
                   </td>
-                  <td className="td font-medium tabular-nums">{has ? formatHM(r.workedMs) : "—"}</td>
+                  <td className="td font-medium tabular-nums">
+                    {has || r.creditMs > 0 ? formatHM(r.workedMs + r.creditMs) : "—"}
+                    {r.creditMs > 0 && (
+                      <span
+                        className="ml-1 text-xs font-medium text-violet-600 dark:text-violet-300"
+                        title={`${formatHM(r.creditMs)} added for the holiday${has ? `, on top of the ${formatHM(r.workedMs)} worked` : ""}`}
+                      >
+                        incl. {formatHM(r.creditMs)} holiday
+                      </span>
+                    )}
+                  </td>
                   <td className="td tabular-nums">
                     {r.expectedMs === 0 && r.deltaMs !== null && !has ? "—" : <Delta ms={r.deltaMs} />}
                   </td>
-                  <td className="td"><Badge>{r.status}</Badge></td>
+                  <td className="td">
+                    <Badge>{r.status}</Badge>
+                    {r.holiday && (
+                      <span className="ml-2 cursor-help text-xs text-muted" title={r.holiday.message || r.holiday.name}>
+                        {r.holiday.name}
+                      </span>
+                    )}
+                  </td>
                   {hasActions && (
                     <td className="td text-right">
                       {!has && onAdd && (canAdd ? canAdd(r) : true) && (
@@ -130,6 +147,14 @@ export default function DayTable({
                 {open === key && (
                   <tr className="bg-background">
                     <td colSpan={cols} className="px-4 py-3">
+                      {r.holiday && (
+                        <div className="mb-3 rounded-lg border border-violet-500/25 bg-violet-500/10 px-3 py-2 text-sm">
+                          <p className="text-xs font-semibold uppercase tracking-wide text-violet-700 dark:text-violet-300">
+                            Holiday · {r.holiday.name}
+                          </p>
+                          {r.holiday.message && <p className="mt-1 text-foreground">{r.holiday.message}</p>}
+                        </div>
+                      )}
                       {reasons.length > 0 && (
                         <div className="mb-3 space-y-1 rounded-lg border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-sm">
                           <p className="text-xs font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-300">

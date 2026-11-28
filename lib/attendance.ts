@@ -3,7 +3,8 @@
 import useSWR from "swr";
 import { api, refresh } from "./api";
 import { dateKey, daysInMonth, fromIST, weekday } from "./time";
-import type { LeaveSpan, LongBreak, Session } from "./types";
+import type { HolidayMap } from "./holidays";
+import type { Holiday, LeaveSpan, LongBreak, Session } from "./types";
 
 /** Work policy: 8h net work per day, up to 1h of break allowed, 176h net per month. */
 export const DAY_TARGET_MS = 8 * 3600_000;
@@ -87,6 +88,7 @@ export type DayStatus =
   | "Short"
   | "Very short"
   | "On leave"
+  | "Holiday"
   | "Weekend"
   | "Not in yet"
   | "Absent";
@@ -95,6 +97,13 @@ export interface DaySummary {
   date: string;
   userId?: string;
   status: DayStatus;
+  /** Set when the admin marked this day as a holiday (name and the note employees see). */
+  holiday?: Holiday;
+  /**
+   * Hours a holiday adds to the totals: 8h on a weekday holiday that counts hours, else 0. It is added to the
+   * day's and the month's total time, on top of anything actually worked. It is not overtime and not a punch.
+   */
+  creditMs: number;
   sessions: Session[];
   firstIn?: string;
   lastOut?: string;
@@ -117,6 +126,7 @@ export function summarizeDay(
   leaves: LeaveSpan[],
   now: number,
   userId?: string,
+  holiday?: Holiday,
 ): DaySummary {
   const sorted = [...daySessions].sort((a, b) => a.punchIn.localeCompare(b.punchIn));
   const worked = sorted.reduce((n, s) => n + workedMs(s, now), 0);
@@ -126,11 +136,12 @@ export function summarizeDay(
   const weekend = dow === 0 || dow === 6;
   const onLeave = leaves.some((l) => l.status === "approved" && l.from <= date && date <= l.to);
   const isToday = date === dateKey(now);
-  // Weekends expect nothing, so any work there is extra. An approved leave day also expects nothing
+  // Weekends and holidays expect nothing, so any work there is extra. An approved leave day also expects nothing
   // unless the employee comes in anyway: then the work covers the day (a full day is "on target",
   // not 8h of extra) and only time beyond 8h counts as extra. They are never marked short on a leave day.
   const weekdayLeave = onLeave && !weekend;
-  const expected = weekend ? 0 : weekdayLeave ? Math.min(worked, DAY_TARGET_MS) : DAY_TARGET_MS;
+  const credit = holiday?.countHours && !weekend ? DAY_TARGET_MS : 0;
+  const expected = weekend || holiday ? 0 : weekdayLeave ? Math.min(worked, DAY_TARGET_MS) : DAY_TARGET_MS;
 
   let status: DayStatus;
   if (sorted.length) {
@@ -138,12 +149,15 @@ export function summarizeDay(
       ? "Working"
       : worked >= DAY_TARGET_MS
         ? "Full day"
-        : weekdayLeave
-          ? "On leave" // came in for part of an approved leave day
-          : worked >= SHORT_DAY_MS
-            ? "Short"
-            : "Very short";
-  } else if (onLeave) status = "On leave";
+        : holiday
+          ? "Holiday" // came in for part of a holiday: never "short", the day expects nothing
+          : weekdayLeave
+            ? "On leave" // came in for part of an approved leave day
+            : worked >= SHORT_DAY_MS
+              ? "Short"
+              : "Very short";
+  } else if (holiday) status = "Holiday";
+  else if (onLeave) status = "On leave";
   else if (weekend) status = "Weekend";
   else if (isToday) status = "Not in yet";
   else status = "Absent";
@@ -153,6 +167,8 @@ export function summarizeDay(
     date,
     userId,
     status,
+    ...(holiday ? { holiday } : {}),
+    creditMs: credit,
     sessions: sorted,
     firstIn: sorted[0]?.punchIn,
     lastOut: active ? undefined : sorted[sorted.length - 1]?.punchOut,
@@ -171,6 +187,7 @@ export function buildMonth(
   userSessions: Session[],
   userLeaves: LeaveSpan[],
   now: number,
+  holidays: HolidayMap = {},
 ): DaySummary[] {
   const today = dateKey(now);
   const days = daysInMonth(month);
@@ -179,7 +196,7 @@ export function buildMonth(
     const date = `${month}-${String(d).padStart(2, "0")}`;
     if (date > today) continue;
     rows.push(
-      summarizeDay(date, userSessions.filter((s) => s.date === date), userLeaves, now),
+      summarizeDay(date, userSessions.filter((s) => s.date === date), userLeaves, now, undefined, holidays[date]),
     );
   }
   return rows;
@@ -197,7 +214,10 @@ export function liveOvertimeMs(rows: DaySummary[], now: number): number {
 }
 
 export interface MonthSummary {
+  /** Net time worked plus the hours holidays add (`creditMs`). This is what counts toward the 176h target. */
   workedMs: number;
+  /** Hours added by holidays that count 8 hours; already included in `workedMs`. */
+  creditMs: number;
   breakMs: number;
   grossMs: number;
   /** 176h monthly target. */
@@ -209,7 +229,7 @@ export interface MonthSummary {
   extraMs: number;
   /** Time under 8h on completed working days, absent days counting as 8h short. */
   shortMs: number;
-  /** extra − short (= worked − expectedSoFar): positive = ahead, negative = behind. */
+  /** extra − short (= actual work − expectedSoFar; holiday hours are not counted): positive = ahead, negative = behind. */
   balanceMs: number;
   daysWorked: number;
   fullDays: number;
@@ -223,10 +243,12 @@ export interface MonthSummary {
 export function summarizeMonth(rows: DaySummary[]): MonthSummary {
   const sum = (f: (r: DaySummary) => number) => rows.reduce((n, r) => n + f(r), 0);
   const count = (s: DayStatus) => rows.filter((r) => r.status === s).length;
-  const worked = sum((r) => r.workedMs);
+  const credit = sum((r) => r.creditMs);
+  const worked = sum((r) => r.workedMs) + credit;
   const expected = sum((r) => r.expectedMs);
   return {
     workedMs: worked,
+    creditMs: credit,
     breakMs: sum((r) => r.breakMs),
     grossMs: sum((r) => r.grossMs),
     targetMs: MONTH_TARGET_MS,

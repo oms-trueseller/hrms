@@ -14,6 +14,7 @@ import {
   workedByDate,
 } from "@/lib/attendance";
 import { useUsers } from "@/lib/auth";
+import { useHolidayMap } from "@/lib/holidays";
 import { countLeaves, useLeaveSpans } from "@/lib/leaves";
 import { dateKey, formatDelta, formatHM, monthKey, SLOW_TICK, useNow } from "@/lib/time";
 import type { UserListItem } from "@/lib/types";
@@ -25,6 +26,7 @@ export default function MonthlyHoursPage() {
   const now = useNow(true, SLOW_TICK); // hours are shown to the minute, so redraw rarely
   const users = useUsers();
   const leaves = useLeaveSpans(true);
+  const holidays = useHolidayMap();
   const [month, setMonth] = useState(() => monthKey(Date.now()));
   const [sort, setSort] = useState<Sort>("name");
   const [detail, setDetail] = useState<UserListItem | null>(null);
@@ -34,7 +36,7 @@ export default function MonthlyHoursPage() {
     const list = users.map((u) => {
       const mine = sessions.filter((s) => s.userId === u.id);
       const theirLeaves = leaves.filter((l) => l.userId === u.id);
-      const days = buildMonth(month, mine, theirLeaves, now);
+      const days = buildMonth(month, mine, theirLeaves, now, holidays);
       const leave = countLeaves(theirLeaves, `${month}-01`, `${month}-31`, dateKey(now), workedByDate(mine));
       const sum = summarizeMonth(days);
       // Today's overtime counts as it happens, so a person still working past 8h shows up straight away.
@@ -44,7 +46,7 @@ export default function MonthlyHoursPage() {
     return list.sort((a, b) =>
       sort === "worked" ? b.sum.workedMs - a.sum.workedMs : sort === "ot" ? b.ot - a.ot : a.user.name.localeCompare(b.user.name),
     );
-  }, [users, sessions, leaves, month, now, sort]);
+  }, [users, sessions, leaves, holidays, month, now, sort]);
 
   const total = rows.reduce(
     (t, r) => ({ worked: t.worked + r.sum.workedMs, ot: t.ot + r.ot, days: t.days + r.sum.daysWorked }),

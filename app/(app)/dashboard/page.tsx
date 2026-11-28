@@ -21,11 +21,12 @@ import {
   BREAK_REASON_MS,
 } from "@/lib/attendance";
 import { useAuth } from "@/lib/auth";
+import { useHolidayMap } from "@/lib/holidays";
 import { useLeaveSpans } from "@/lib/leaves";
 import { useOffice } from "@/lib/office";
 import { ApiError, errorMessage, refresh } from "@/lib/api";
 import ReasonDialog from "@/components/ReasonDialog";
-import { dateKey, formatDelta, formatHM, formatLongDate, formatTime, hourIST, monthKey, addDays, weekday, useNow } from "@/lib/time";
+import { dateKey, formatDate, formatDelta, formatHM, formatLongDate, formatTime, hourIST, monthKey, addDays, weekday, useNow } from "@/lib/time";
 
 export default function Dashboard() {
   const { user } = useAuth();
@@ -42,6 +43,7 @@ export default function Dashboard() {
     30_000,
   );
   const myLeaves = useLeaveSpans();
+  const holidays = useHolidayMap();
   const office = useOffice();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -82,15 +84,25 @@ export default function Dashboard() {
   const breaking = !!active && onBreak(active);
 
   // Week (Mon–Sun) total and month attendance.
-  const weekMs = mine.filter((s) => s.date >= weekStart).reduce((n, s) => n + workedMs(s, now), 0);
-  const monthRows = buildMonth(monthKey(now), mine, myLeaves, now);
+  const weekWorkedMs = mine.filter((s) => s.date >= weekStart).reduce((n, s) => n + workedMs(s, now), 0);
+  const monthRows = buildMonth(monthKey(now), mine, myLeaves, now, holidays);
   const month = summarizeMonth(monthRows);
 
   // Only this week: Monday up to today, newest first. Built day by day so a week that spans two months still works.
   const thisWeek: DaySummary[] = [];
   for (let d = today; d >= weekStart; d = addDays(d, -1)) {
-    thisWeek.push(summarizeDay(d, mine.filter((s) => s.date === d), myLeaves, now));
+    thisWeek.push(summarizeDay(d, mine.filter((s) => s.date === d), myLeaves, now, undefined, holidays[d]));
   }
+  // Hours that holidays add: today's (for the Today card) and this week's (for the This week card).
+  const todayCredit = thisWeek[0]?.creditMs ?? 0;
+  const weekMs = weekWorkedMs + thisWeek.reduce((n, r) => n + r.creditMs, 0);
+  // Today is a holiday: show its note. Otherwise just point at the next one (if any).
+  const todayHoliday = holidays[today];
+  const nextHoliday = todayHoliday
+    ? undefined
+    : Object.values(holidays)
+        .filter((h) => h.date > today)
+        .sort((a, b) => a.date.localeCompare(b.date))[0];
   const hour = hourIST(now);
   const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
 
@@ -100,6 +112,29 @@ export default function Dashboard() {
         title={`${greeting}, ${user.name.split(" ")[0]}`}
         subtitle={formatLongDate(now)}
       />
+
+      {todayHoliday && (
+        <section
+          role="status"
+          className="mb-6 flex items-start gap-4 rounded-xl border border-violet-500/30 bg-violet-500/10 px-5 py-4"
+        >
+          <span aria-hidden="true" className="text-2xl leading-none">🎉</span>
+          <div className="min-w-0">
+            <p className="font-semibold text-violet-700 dark:text-violet-300">Today is a holiday · {todayHoliday.name}</p>
+            {todayHoliday.message && <p className="mt-1 whitespace-pre-line text-sm text-foreground">{todayHoliday.message}</p>}
+            <p className="mt-1 text-xs text-muted">
+              {todayCredit > 0
+                ? `${formatHM(todayCredit)} is added to your total time for today. If you do work, it comes on top as overtime.`
+                : "No 8h target today. If you do work, all of it counts as overtime."}
+            </p>
+          </div>
+        </section>
+      )}
+      {nextHoliday && (
+        <p className="-mt-3 mb-6 text-sm text-muted">
+          Next holiday: <span className="font-medium text-foreground">{nextHoliday.name}</span> · {formatDate(nextHoliday.date)}
+        </p>
+      )}
 
       <PunchCard
         state={!active ? "out" : breaking ? "break" : "working"}
@@ -132,12 +167,18 @@ export default function Dashboard() {
       )}
 
       <section className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <Stat label="Today" value={formatHM(todayMs)} hint={`${todaySessions.length} session(s)`} icon={<IconTimer />} color="sky" />
+        <Stat
+          label="Today"
+          value={formatHM(todayMs + todayCredit)}
+          hint={`${todaySessions.length} session(s)${todayCredit > 0 ? ` · incl. ${formatHM(todayCredit)} holiday` : ""}`}
+          icon={<IconTimer />}
+          color="sky"
+        />
         <Stat label="This week" value={formatHM(weekMs)} icon={<IconCalendar />} color="cyan" />
         <Stat
           label="This month"
           value={formatHM(month.workedMs)}
-          hint={`of 176h · ${formatHM(month.remainingMs)} to go`}
+          hint={`of 176h · ${formatHM(month.remainingMs)} to go${month.creditMs > 0 ? ` · incl. ${formatHM(month.creditMs)} holiday` : ""}`}
           icon={<IconTarget />}
           color={month.remainingMs === 0 ? "emerald" : "blue"}
         />

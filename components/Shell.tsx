@@ -11,6 +11,7 @@ import {
   IconDashboard,
   IconHistory,
   IconShield,
+  IconSun,
   IconUser,
   IconUsers,
 } from "@/components/icons";
@@ -30,6 +31,7 @@ const ADMIN_NAV = [
   { href: "/admin/hours", label: "Monthly hours", Icon: IconBriefcase },
   { href: "/admin/settings", label: "Office network", Icon: IconShield },
   { href: "/admin/leaves", label: "Leave approvals", Icon: IconCheckCircle },
+  { href: "/admin/holidays", label: "Holidays", Icon: IconSun },
 ];
 
 const noopSubscribe = () => () => {};

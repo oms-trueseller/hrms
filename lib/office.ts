@@ -10,10 +10,16 @@ export interface OfficeStatus {
   allowed: boolean;
   /** Admins only: this device's address as the server sees it. */
   ip?: string;
+  /** Admins only: the server sees this device as "localhost" (the admin is on the computer that runs the app). */
+  local?: boolean;
+  /** Admins only, when `local`: the Wi-Fi / LAN networks of the server computer (what phones on the same Wi-Fi match). */
+  serverNetworks?: { name: string; address: string; network: string }[];
   /** Admins only: the network to add for "use my current network" (null if it can't be worked out). */
   suggestion?: string | null;
-  /** Admins only: the allowed addresses / ranges. */
+  /** Admins only: the allowed addresses / ranges / hostnames. */
   networks?: string[];
+  /** Admins only: for each hostname in `networks`, the addresses it points to right now. */
+  resolved?: Record<string, string[]>;
 }
 
 /** Is the office rule on, and is this device inside it? Re-checked now and then (people move between networks). */

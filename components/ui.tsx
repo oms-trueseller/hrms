@@ -7,6 +7,7 @@ const TONES: Record<string, string> = {
   amber: "bg-amber-500/15 text-amber-600 dark:text-amber-400",
   red: "bg-red-500/15 text-red-600 dark:text-red-400",
   gray: "bg-zinc-500/15 text-zinc-600 dark:text-zinc-400",
+  violet: "bg-violet-500/15 text-violet-700 dark:text-violet-300",
 };
 
 const STATUS_TONE: Record<string, string> = {
@@ -21,6 +22,7 @@ const STATUS_TONE: Record<string, string> = {
   Absent: "red",
   rejected: "red",
   Weekend: "gray",
+  Holiday: "violet",
 };
 
 /** A small status chip. Words are capitalised unless `raw` is set (use it for text with times, e.g. "03:06 am"). */
